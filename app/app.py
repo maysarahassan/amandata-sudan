@@ -1,7 +1,7 @@
 
 import streamlit as st
 import pandas as pd
-import io
+from scanner import scan_fields
 
 st.set_page_config(
     page_title="AmanData Sudan",
@@ -9,7 +9,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# Language selection
 language = st.sidebar.selectbox(
     "Language | اللغة",
     ["English", "العربية"]
@@ -17,112 +16,124 @@ language = st.sidebar.selectbox(
 
 arabic = language == "العربية"
 
-title = "أمان البيانات - السودان" if arabic else "AmanData Sudan"
-subtitle = (
-    "أداة أولية لفحص مخاطر الخصوصية في ملفات البيانات."
+st.title("🛡️ AmanData Sudan")
+st.caption(
+    "حماية البيانات وتعزيز الاستخدام المسؤول للتكنولوجيا"
     if arabic else
-    "An initial tool for identifying potential privacy risks in data files."
+    "Protecting Data. Promoting Responsible Technology."
 )
-
-st.title("🛡️ " + title)
-st.caption(subtitle)
 
 st.markdown("---")
 
 st.subheader(
-    "ارفع ملفك للفحص" if arabic else "Upload a file for scanning"
+    "افحص ملف البيانات الخاص بك"
+    if arabic else
+    "Scan Your Data File"
+)
+
+st.info(
+    "هذه أداة أولية لفحص أسماء الحقول، وليست ضماناً لاكتشاف كل البيانات الحساسة."
+    if arabic else
+    "This is an initial field-name screening tool, not a guarantee of detecting all sensitive data."
 )
 
 uploaded_file = st.file_uploader(
-    "اختر ملف XLSForm أو Excel أو CSV" if arabic
-    else "Choose an XLSForm, Excel, or CSV file",
+    "ارفع ملف XLSForm أو Excel أو CSV"
+    if arabic else
+    "Upload an XLSForm, Excel, or CSV file",
     type=["xlsx", "xls", "csv"]
 )
 
-# Possible sensitive field names
-sensitive_terms = {
-    "name": ["name", "full_name", "participant_name"],
-    "phone": ["phone", "telephone", "mobile", "contact_number"],
-    "address": ["address", "location", "residence"],
-    "identity": ["national_id", "id_number", "identity_number"],
-    "health": ["diagnosis", "medical_condition", "health_status"],
-    "protection": ["gbv", "violence", "protection_case"],
-    "arabic": ["الاسم", "رقم الهاتف", "العنوان", "الرقم الوطني",
-               "الحالة الصحية", "العنف", "الحماية"]
-}
-
-if uploaded_file is not None:
+if uploaded_file:
     try:
-        file_name = uploaded_file.name.lower()
+        filename = uploaded_file.name.lower()
 
-        if file_name.endswith(".csv"):
+        if filename.endswith(".csv"):
             df = pd.read_csv(uploaded_file)
         else:
-            df = pd.read_excel(uploaded_file)
+            excel_file = pd.ExcelFile(uploaded_file)
+            sheet_name = st.selectbox(
+                "اختر ورقة العمل" if arabic else "Select worksheet",
+                excel_file.sheet_names
+            )
+            df = pd.read_excel(excel_file, sheet_name=sheet_name)
 
         st.success(
-            "تم تحميل الملف بنجاح" if arabic
-            else "File uploaded successfully"
+            "تم تحميل الملف بنجاح"
+            if arabic else
+            "File uploaded successfully"
         )
 
         st.subheader(
-            "نتائج الفحص" if arabic else "Scan Results"
+            "معاينة أسماء الحقول"
+            if arabic else
+            "Field Names Preview"
         )
 
-        results = []
+        st.write(list(df.columns))
 
-        for column in df.columns:
-            field = str(column).strip().lower()
-            matched = []
+        results = scan_fields(df.columns)
 
-            for category, terms in sensitive_terms.items():
-                if any(term in field for term in terms):
-                    matched.append(category)
-
-            if matched:
-                results.append({
-                    "Field": column,
-                    "Risk": "Potentially sensitive",
-                    "Category": ", ".join(matched)
-                })
+        st.subheader(
+            "نتائج فحص الخصوصية"
+            if arabic else
+            "Privacy Scan Results"
+        )
 
         if results:
-            st.warning(
-                "تم العثور على حقول قد تكون حساسة."
-                if arabic else
-                "Potentially sensitive fields were identified."
-            )
             report = pd.DataFrame(results)
+
+            st.warning(
+                f"تم العثور على {len(results)} حقول محتملة الحساسية."
+                if arabic else
+                f"{len(results)} potentially sensitive fields identified."
+            )
+
+            if arabic:
+                report = report.rename(columns={
+                    "field": "اسم الحقل",
+                    "risk_level": "مستوى المخاطر",
+                    "categories": "التصنيف",
+                    "recommendation": "التوصية"
+                })
+
             st.dataframe(report, use_container_width=True)
 
-            csv_report = report.to_csv(index=False).encode("utf-8-sig")
+            csv_data = report.to_csv(
+                index=False
+            ).encode("utf-8-sig")
 
             st.download_button(
-                "تنزيل تقرير الفحص" if arabic else "Download Scan Report",
-                data=csv_report,
+                label="تنزيل تقرير الفحص"
+                if arabic else
+                "Download Privacy Report",
+                data=csv_data,
                 file_name="amandata_privacy_report.csv",
                 mime="text/csv"
             )
+
         else:
-            st.info(
+            st.success(
                 "لم يتم العثور على حقول مطابقة للقائمة الأولية."
                 if arabic else
-                "No fields matched the initial detection list."
+                "No fields matched the initial screening list."
             )
 
         st.caption(
-            "تنبيه: هذه نسخة أولية تعتمد على أسماء الحقول فقط، "
-            "ولا تضمن اكتشاف جميع البيانات الشخصية."
+            "تنبيه: لا ترفع بيانات المستفيدين الحقيقية إلى بيئة التجربة. استخدم بيانات اصطناعية أو مجهولة الهوية."
             if arabic else
-            "Note: This prototype checks field names only and cannot guarantee detection of all personal data."
+            "Security note: Do not upload real beneficiary data to the prototype. Use synthetic or anonymized data."
         )
 
-    except Exception:
+    except Exception as error:
         st.error(
-            "تعذر قراءة الملف. تأكد من صحة تنسيقه."
+            "تعذر قراءة الملف. تأكد من تنسيقه."
             if arabic else
-            "Could not read the file. Please check its format."
+            f"Unable to read the file: {error}"
         )
 
 st.markdown("---")
-st.caption("AmanData Sudan | Responsible Technology • Data Privacy • Humanitarian Innovation")
+st.caption(
+    "AmanData Sudan | Responsible AI • Data Privacy • Humanitarian Innovation"
+)
+
