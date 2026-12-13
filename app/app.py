@@ -1,7 +1,13 @@
 
+import os
+import sys
 import streamlit as st
 import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from scanner import scan_fields
+
 
 st.set_page_config(
     page_title="AmanData Sudan",
